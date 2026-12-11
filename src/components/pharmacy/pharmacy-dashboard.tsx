@@ -228,6 +228,7 @@ export function PharmacyDashboard({ pharmacyName }: { pharmacyName: string }) {
               {t("الأدوية (")}
               {result.items.length})
             </h3>
+            {result.history?.map((entry) => <p key={entry.at}>{time(entry.at, locale)} · {entry.pharmacy} · {entry.items.map(i => i.medication_name + " × " + i.quantity).join(", ")}</p>)}
             {result.items.map((item, index) => (
               <div className="document-medication" key={index}>
                 <div className="medication-name">
@@ -240,7 +241,7 @@ export function PharmacyDashboard({ pharmacyName }: { pharmacyName: string }) {
                     [t("الجرعة"), item.dose],
                     [t("التكرار"), item.frequency],
                     [t("المدة"), item.duration],
-                    [t("الكمية"), item.quantity],
+                    [t("rx_fill_left"), item.remaining ?? item.quantity],
                   ].map(([label, value]) => (
                     <div key={t(label)}>
                       <dt>{t(label)}</dt>

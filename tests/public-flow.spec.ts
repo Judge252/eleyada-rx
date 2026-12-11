@@ -156,7 +156,8 @@ test("doctor: validate, review, uncertain issue keeps one request, receipt shows
   });
   await page.goto("/dev-preview/doctor");
   await page.getByRole("button", { name: "Review prescription", exact: true }).click();
-  await expect(page.locator(".cx-notice[role=alert]")).toBeVisible();
+  await expect(page.locator("label[for=patient-id]")).toContainText("nine-digit");
+  await expect(page.locator("label[for=med-1-quantity]")).toContainText("whole number");
   await page.locator("#patient-name").fill("Synthetic Patient");
   await page.locator("#patient-id").fill("٠٠٠۰۱۲۳۴۵");
   await page.locator("#med-1-name").fill("Synthetic אקמול");
@@ -167,8 +168,13 @@ test("doctor: validate, review, uncertain issue keeps one request, receipt shows
   await expect(page.locator(".cx-allergy-review")).toHaveText("Performed");
   await page.getByRole("button", { name: "Confirm and issue prescription" }).click();
   await expect(page.getByRole("button", { name: "Back to edit" })).toBeDisabled();
+  await page.reload();
   await page.getByRole("button", { name: "Retry the same request" }).click();
   await expect(page.locator(".cx-code")).toHaveText(CODE);
+  await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
+  await page.getByRole("button", { name: "Copy access code" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(CODE);
   await expect(page.locator(".cx-sheet")).toContainText("Synthetic Clinic");
   await expect(page.locator(".cx-sheet")).toContainText("Dr Synthetic");
   await expect(page.locator(".cx-sheet")).toContainText("Synthetic Patient");
@@ -235,6 +241,10 @@ test("pharmacy: ID alone is blocked; ID + code shows history from another pharma
   const submit = page.getByRole("button", { name: "Record dispensing" });
   await expect(submit).toBeDisabled();
   const first = page.locator(`#fill-${eligible.items[0].id}`);
+  await first.fill("1.5");
+  await expect(first).toHaveValue("1.5");
+  await expect(page.getByText("Enter a whole number.")).toBeVisible();
+  await expect(submit).toBeDisabled();
   await first.fill("7");
   await expect(first).toHaveAttribute("aria-invalid", "true");
   await first.fill("3");
@@ -242,6 +252,7 @@ test("pharmacy: ID alone is blocked; ID + code shows history from another pharma
   await page.getByLabel(/independently verified/).check();
   await page.locator("#ph-label").fill("Synthetic Pharmacy");
   await submit.click();
+  await page.reload();
   await page.getByRole("button", { name: "Retry the same request" }).click();
   await expect(page.getByText("Partial dispensing recorded")).toBeVisible();
   await expect(page.locator(".cx-history > li")).toHaveCount(2);
@@ -289,4 +300,89 @@ test("pharmacy not-found and throttled replies are generic", async ({ page }) =>
   await page.locator("#ph-code").fill(CODE);
   await page.getByRole("button", { name: "Open prescription" }).click();
   await expect(page.locator(".cx-notice[role=alert]")).toContainText("No available prescription matches this ID and code");
+});
+
+test("conflicting fill refreshes quantities and clears confirmation", async ({ page }) => {
+  await language(page, "en");
+  let looks = 0;
+  await mock(page, input => {
+    if (input.operation === "fill") return { state: "conflict" };
+    looks++;
+    return { result: { ...eligible, items: [{...eligible.items[0], remaining: looks === 1 ? 6 : 2}] } };
+  });
+  await page.goto("/portal");
+  await page.locator("#ph-id").fill("000012345");
+  await page.locator("#ph-code").fill(CODE);
+  await page.getByRole("button", {name:"Open prescription"}).click();
+  await page.locator(".cx-fill-input input").fill("3");
+  await page.getByLabel(/independently verified/).check();
+  await page.locator("#ph-label").fill("Synthetic Pharmacy");
+  await page.getByRole("button", {name:"Record dispensing"}).click();
+  await expect(page.locator(".cx-fill-nums strong")).toHaveText("2");
+  await expect(page.getByLabel(/independently verified/)).not.toBeChecked();
+  await expect(page.locator(".cx-fill-input input")).toHaveValue("");
+});
+
+test("large Hebrew issue body passes the real endpoint body reader", async ({ request }) => {
+  const item = { medication_name:"בדיקה", strength:"-", dose:"-", frequency:"-", duration:"-", quantity:1, special_instructions:"א".repeat(2000) };
+  const data = { operation:"issue", confirmed:true, requestId:issued.id, reviewedDoctorId:doctor.doctor_id, reviewedClinicId:doctor.clinic_id, payload:{name:"Synthetic", identifier:"000012345", notes:"", items:Array(30).fill(item)} };
+  expect(Buffer.byteLength(JSON.stringify(data))).toBeGreaterThan(98304);
+  expect((await request.post("/api/experience",{ headers:{ Origin:BASE },data })).status()).toBe(403);
+});
+
+test("restored issue can recover its receipt after a rate-limited retry", async ({ page }) => {
+  await language(page, "en");
+  let issues = 0;
+  await mock(page, input => {
+    if (input.operation === "context") return { result: doctor };
+    if (input.operation === "recoverIssue") return { result: issued };
+    issues++;
+    return issues === 1 ? { state: "uncertain" } : { state: "throttled", message: "Try later" };
+  });
+  await page.goto("/dev-preview/doctor");
+  await page.locator("#patient-name").fill("Recovery Patient");
+  await page.locator("#patient-id").fill("000012345");
+  await page.locator("#med-1-name").fill("Synthetic medication");
+  await page.locator("#med-1-quantity").fill("5");
+  await page.getByRole("button", { name:"Review prescription", exact:true }).click();
+  await page.getByRole("button", { name:"Confirm and issue prescription" }).click();
+  await expect(page.getByRole("button",{name:"Recover issue receipt"})).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Retry the same request" }).click();
+  await expect(page.getByText("Try later")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button",{name:"Recover issue receipt"}).click();
+  await expect(page.locator(".cx-sheet")).toContainText("Recovery Patient");
+  await expect(page.locator(".cx-code")).toHaveText(CODE);
+  expect(issues).toBe(2);
+});
+
+test("expired lookup refreshes and a recovered fill prints its saved sheet", async ({ page }) => {
+  await language(page, "en");
+  let looks = 0;
+  await mock(page, input => {
+    if (input.operation === "lookup") {
+      looks++;
+      return { result: {...eligible, confirmation_expires_at: new Date(Date.now() + (looks === 1 ? -1000 : 600000)).toISOString()} };
+    }
+    if (input.operation === "fill") return { state:"uncertain" };
+    return { result:{state:"partial", prescription_id:eligible.prescription_id, filled_at:"2026-11-08T10:00:00Z", pharmacy_label:"Synthetic Recovery", completes:false, items:[{item_id:eligible.items[0].id, medication_name:eligible.items[0].medication_name, quantity:1}]} };
+  });
+  await page.goto("/portal");
+  await page.locator("#ph-id").fill("000012345");
+  await page.locator("#ph-code").fill(CODE);
+  await page.getByRole("button",{name:"Open prescription"}).click();
+  await expect(page.getByText(/Confirmation expired/)).toBeVisible();
+  await page.getByRole("button",{name:"Refresh prescription"}).click();
+  await page.locator(".cx-fill-input input").first().fill("1");
+  await page.getByLabel(/independently verified/).check();
+  await page.locator("#ph-label").fill("Synthetic Recovery");
+  await page.getByRole("button",{name:"Record dispensing"}).click();
+  await expect(page.getByRole("button",{name:"Recover dispensing receipt"})).toBeVisible();
+  await page.reload();
+  await expect(page.locator("#ph-label")).toBeDisabled();
+  await page.getByRole("button",{name:"Recover dispensing receipt"}).click();
+  await expect(page.locator(".cx-sheet")).toContainText("Synthetic Patient");
+  await expect(page.locator(".cx-history li")).toHaveCount(2);
+  await expect(page.locator(".cx-history")).toContainText("Synthetic Recovery");
 });

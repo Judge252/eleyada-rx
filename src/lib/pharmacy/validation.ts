@@ -19,7 +19,8 @@ export type PharmacyResult =
       expires_at: string;
       database_time: string;
       patient: { name: string; patient_identifier: string | null };
-      items: DraftItem[];
+      items: (DraftItem & { remaining?: number })[];
+      history?: import("../experience/contracts").FillHistoryEntry[];
     }
   | { state: "cancelled" | "expired"; database_time: string }
   | { state: "dispensed"; dispensed_at: string; replayed?: boolean };

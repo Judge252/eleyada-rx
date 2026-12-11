@@ -190,6 +190,7 @@ test("partial fill at one pharmacy, history visible at another, then the rest co
   assert.deepEqual(f1.items, [{ item_id: a.id, medication_name: "MED A", quantity: 4 }]);
   // Same request replays the same receipt; nothing is recorded twice.
   assert.deepEqual(await fill(l1, [{ item_id: a.id, quantity: 4 }], "Pharmacy Alpha", req), { ...f1, replayed: true });
+  assert.equal((await fill(l1, [{ item_id: a.id, quantity: 5 }], "Pharmacy Alpha", req)).code, "PT409");
   // The same lookup cannot be reused once the history changed.
   assert.equal((await fill(l1, [{ item_id: a.id, quantity: 1 }])).code, "PT409");
 
@@ -378,4 +379,44 @@ test("allergy test answer is stored with the prescription, immutable, and shown 
     () => db.owner.query("update public.prescriptions set allergy_test_done=true where id=$1", [r.id]),
     (e) => e.code === "23514",
   );
+});
+
+test("account pharmacy confirms only the remainder after a portal fill", async () => {
+  const rx = await issue(two());
+  const accountLookup = () => tx(c => scalar(c, "select public.lookup_pharmacy_prescription($1)", [rx.reference]), "pharmacist");
+  const complete = l => tx(c => scalar(c, "select public.dispense_pharmacy_prescription($1,$2,$3,true,true)", [l.lookup_id,rx.id,randomUUID()]), "pharmacist");
+  const stale = await accountLookup();
+  const portal = await lookup(ID, rx.code);
+  await fill(portal, [{item_id: qty(portal, "MED A").id, quantity: 4}]);
+  assert.equal((await complete(stale)).code, "PT409");
+  const fresh = await accountLookup();
+  assert.equal(qty(fresh, "MED A").remaining, 6);
+  assert.equal(fresh.history[0].items[0].quantity, 4);
+  assert.equal((await complete(fresh)).state, "dispensed");
+  const final = await lookup(ID, rx.code);
+  assert.deepEqual(final.history.map(h => h.items[0].quantity), [4,6]);
+  assert.ok(final.items.every(i => i.remaining === 0));
+});
+
+test("maximum Hebrew instructions survive issuance and lookup", async () => {
+  const item = { ...two().items[0], special_instructions: "א".repeat(2000) };
+  const rx = await issue({ ...two(), items: Array(30).fill(item) });
+  const sheet = await lookup(ID, rx.code);
+  assert.equal(sheet.items.length, 30);
+  assert.ok(sheet.items.every(i => i.special_instructions === item.special_instructions));
+});
+
+test("simultaneous portal and signed-in fills cannot both commit", async () => {
+  const rx = await issue(two());
+  const signed = await tx(c => scalar(c, "select public.lookup_pharmacy_prescription($1)", [rx.reference]), "pharmacist");
+  const portal = await lookup(ID, rx.code);
+  const outcomes = await Promise.all([
+    tx(c => scalar(c, "select public.dispense_pharmacy_prescription($1,$2,$3,true,true)", [signed.lookup_id, rx.id, randomUUID()]), "pharmacist"),
+    fill(portal, [{ item_id: qty(portal, "MED A").id, quantity: 4 }]),
+  ]);
+  assert.equal(outcomes.filter(result => result.code === "PT409").length, 1);
+  const sheet = await lookup(ID, rx.code);
+  assert.equal(sheet.history.length, 1);
+  const remaining = outcomes[0].state === "dispensed" ? 0 : 6;
+  assert.equal(qty(sheet, "MED A").remaining, remaining);
 });

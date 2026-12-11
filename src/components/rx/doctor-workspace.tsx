@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useI18n } from "@/lib/i18n/client";
 import { SessionGuard, SignOutButton } from "@/components/session-controls";
 import {
-  formPayload,
+  formPayload, normalizeIsraeliId, EXPERIENCE_BODY_BYTES,
   messages,
   type FormPayload,
   type PrescriberContext,
@@ -16,7 +16,7 @@ import {
   api,
   localName,
   clearRequest,
-  rememberRequest,
+  loadPending, savePending,
 } from "./shell";
 
 type Medicine = {
@@ -31,7 +31,12 @@ const emptyMedicine = (key: number): Medicine => ({
   quantity: "",
   instructions: "",
 });
+const validQuantity = (raw: string) => /^\d+$/.test(raw) && Number(raw) >= 1 && Number(raw) <= 1000000;
 const blankPatient = { name: "", identifier: "", notes: "", allergy_test: false };
+
+function pendingKey(context: PrescriberContext) {
+  return `rx.issue.pending.${context.doctor_id}.${context.clinic_id}`;
+}
 
 export function DoctorWorkspace() {
   const { t, locale } = useI18n();
@@ -51,18 +56,32 @@ export function DoctorWorkspace() {
   const [invalid, setInvalid] = useState(false);
   const request = useRef<string | null>(null);
   const frozen = useRef<FormPayload | null>(null);
+  const [copied, setCopied] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let alive = true;
     void api({ operation: "context" }).then((reply) => {
       if (!alive) return;
-      if (reply.result) setContext(reply.result as PrescriberContext);
+      const current = reply.result as PrescriberContext | undefined;
+      if (current) {
+        setContext(current);
+        const saved = loadPending<{ requestId: string; payload: FormPayload; doctor: string; clinic: string }>(pendingKey(current));
+        if (current.state === "verified" && saved && saved.doctor === current.doctor_id && saved.clinic === current.clinic_id && formPayload(saved.payload)) {
+          request.current = saved.requestId;
+          frozen.current = saved.payload;
+          const { items, name, identifier, notes, allergy_test } = saved.payload;
+          setPatient({ name, identifier, notes, allergy_test: allergy_test ?? false });
+          setMedicines(items.map((item, i) => ({ key: i + 1, name: item.medication_name, quantity: String(item.quantity), instructions: item.special_instructions })));
+          next.current = items.length + 1;
+          setReview(saved.payload);
+          setSubmitted(true);
+          setUncertain(true);
+        }
+      }
       setLoading(false);
     });
-    try {
-      request.current = sessionStorage.getItem("rx.issue.request");
-    } catch {}
+
     return () => {
       alive = false;
     };
@@ -73,8 +92,12 @@ export function DoctorWorkspace() {
     if (!review || busy) return;
     setBusy(true);
     setFeedback("");
-    request.current ??= rememberRequest("rx.issue.request");
+    request.current ??= crypto.randomUUID();
     frozen.current ??= review;
+    if (!uncertain && !savePending(pendingKey(context), { requestId: request.current, payload: frozen.current, doctor: context.doctor_id, clinic: context.clinic_id })) {
+      frozen.current = null; request.current = null;
+      setFeedback("rx_storage"); setBusy(false); return;
+    }
     setSubmitted(true);
     const reply = await api({
       operation: "issue",
@@ -87,20 +110,22 @@ export function DoctorWorkspace() {
     setBusy(false);
     if (reply.result) {
       setReceipt(reply.result as Receipt);
-      clearRequest("rx.issue.request");
+      if ((reply.result as Receipt).accessCode) clearRequest(pendingKey(context));
       setUncertain(false);
     } else {
-      const unsure = ["uncertain", "unavailable"].includes(reply.state ?? "");
-      setFeedback(reply.message ?? messages.unavailable);
+      const unsure = uncertain || ["uncertain", "unavailable"].includes(reply.state ?? "");
+      setFeedback(reply.state === "validation" ? "rx_issue_invalid" : reply.message ?? messages.unavailable);
       setUncertain(unsure);
       if (!unsure) {
+        clearRequest(pendingKey(context));
+        request.current = null;
         frozen.current = null;
         setSubmitted(false);
       }
     }
   }
   async function recover() {
-    request.current ??= rememberRequest("rx.issue.request");
+    if (!request.current) return;
     setBusy(true);
     const reply = await api({
       operation: "recoverIssue",
@@ -109,7 +134,7 @@ export function DoctorWorkspace() {
     setBusy(false);
     if (reply.result) {
       setReceipt(reply.result as Receipt);
-      clearRequest("rx.issue.request");
+      if ((reply.result as Receipt).accessCode) clearRequest(pendingKey(context));
       setUncertain(false);
       setFeedback("");
     } else setFeedback(reply.message ?? "rx_no_receipt");
@@ -125,21 +150,25 @@ export function DoctorWorkspace() {
         dose: "-",
         frequency: "-",
         duration: "-",
-        quantity: Number(m.quantity),
+        quantity: validQuantity(m.quantity) ? Number(m.quantity) : NaN,
         special_instructions: m.instructions,
       })),
     });
     if (!payload) {
       setInvalid(true);
-      setFeedback(messages.validation);
+      setFeedback("rx_fields");
       return;
     }
+    if (new Blob([JSON.stringify(payload)]).size + 512 > EXPERIENCE_BODY_BYTES) { setFeedback("rx_too_large"); return; }
     setInvalid(false);
     setReview(payload);
     setFeedback("");
     requestAnimationFrame(() => heading.current?.focus());
   }
   function restart() {
+    clearRequest(pendingKey(context));
+    setCopied(false);
+    setInvalid(false);
     setReceipt(null);
     setReview(null);
     frozen.current = null;
@@ -216,6 +245,7 @@ export function DoctorWorkspace() {
                     setPatient({ ...patient, name: e.target.value })
                   }
                 />
+                {invalid && !patient.name.trim() && <small>{t("rx_required")}</small>}
               </label>
               <label className="cx-field" htmlFor="patient-id">
                 <span>{t("rx_national_id")}</span>
@@ -225,11 +255,13 @@ export function DoctorWorkspace() {
                   inputMode="numeric"
                   autoComplete="off"
                   maxLength={12}
+                  aria-invalid={invalid && !normalizeIsraeliId(patient.identifier)}
                   value={patient.identifier}
                   onChange={(e) =>
                     setPatient({ ...patient, identifier: e.target.value })
                   }
                 />
+                {invalid && !normalizeIsraeliId(patient.identifier) && <small>{t("rx_id_error")}</small>}
                 <small className="cx-hint">{t("rx_id_help")}</small>
               </label>
             </div>
@@ -264,6 +296,7 @@ export function DoctorWorkspace() {
                       className="cx-input"
                       dir="auto"
                       maxLength={200}
+                      aria-invalid={invalid && !m.name.trim()}
                       value={m.name}
                       onChange={(e) =>
                         setMedicines((rows) =>
@@ -275,6 +308,7 @@ export function DoctorWorkspace() {
                         )
                       }
                     />
+                    {invalid && !m.name.trim() && <small>{t("rx_required")}</small>}
                   </label>
                   <label
                     className="cx-field"
@@ -286,6 +320,7 @@ export function DoctorWorkspace() {
                       className="cx-input cx-ltr"
                       inputMode="numeric"
                       maxLength={7}
+                      aria-invalid={invalid && !validQuantity(m.quantity)}
                       value={m.quantity}
                       onChange={(e) =>
                         setMedicines((rows) =>
@@ -297,6 +332,7 @@ export function DoctorWorkspace() {
                         )
                       }
                     />
+                    {invalid && !validQuantity(m.quantity) && <small>{t("rx_qty_error")}</small>}
                   </label>
                   <label
                     className="cx-field is-wide"
@@ -460,6 +496,10 @@ export function DoctorWorkspace() {
           <p className="cx-hint cx-noprint">{t("rx_code_help")}</p>
           <p className="cx-hint cx-noprint">{t("rx_pdf_hint")}</p>
           <div className="cx-actions">
+            {receipt.accessCode && <button className="cx-btn is-secondary" aria-live="polite" onClick={async () => {
+              try { await navigator.clipboard.writeText(receipt.accessCode!); setCopied(true); }
+              catch { setFeedback("rx_copy_error"); }
+            }}>{t(copied ? "rx_copied" : "rx_copy")}</button>}
             <PrintButton />
             {!receipt.accessCode && (
               <button

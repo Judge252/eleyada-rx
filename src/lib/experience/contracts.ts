@@ -1,3 +1,4 @@
+export const EXPERIENCE_BODY_BYTES = 512 * 1024;
 import {
   object,
   UUID,

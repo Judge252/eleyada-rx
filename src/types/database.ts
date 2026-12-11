@@ -354,6 +354,7 @@ export type Database = {
       };
       prescriptions: {
         Row: {
+          allergy_test_done: boolean | null;
           created_at: string;
           doctor_notes: string | null;
           doctor_user_id: string;
@@ -368,6 +369,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          allergy_test_done?: boolean | null;
           created_at?: string;
           doctor_notes?: string | null;
           doctor_user_id: string;
@@ -381,6 +383,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          allergy_test_done?: boolean | null;
           created_at?: string;
           doctor_notes?: string | null;
           doctor_user_id?: string;

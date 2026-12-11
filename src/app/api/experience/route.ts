@@ -5,6 +5,7 @@ import { getAccount } from "@/lib/auth/server";
 import { sameOrigin } from "@/lib/issuance/validation";
 import { object } from "@/lib/drafts/validation";
 import {
+  EXPERIENCE_BODY_BYTES,
   fillInput,
   formPayload,
   lookupInput,
@@ -75,10 +76,10 @@ export async function POST(request: Request) {
       const part = await reader.read();
       if (part.done) break;
       size += part.value.length;
-      if (size > 98304) {
+      if (size > EXPERIENCE_BODY_BYTES) {
         await reader.cancel();
         return response(
-          { state: "validation", message: messages.validation },
+          { state: "validation", message: "rx_too_large" },
           413,
         );
       }

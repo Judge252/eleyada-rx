@@ -26,16 +26,13 @@ export async function api(body: object): Promise<Reply> {
     return { state: "uncertain", message: messages.uncertain };
   }
 }
-export function rememberRequest(key: string) {
-  try {
-    const id = sessionStorage.getItem(key);
-    if (id) return id;
-    const fresh = crypto.randomUUID();
-    sessionStorage.setItem(key, fresh);
-    return fresh;
-  } catch {
-    return crypto.randomUUID();
-  }
+export function savePending(key: string, value: object) {
+  try { sessionStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch { return false; }
+}
+export function loadPending<T>(key: string): T | null {
+  try { return JSON.parse(sessionStorage.getItem(key) ?? "null"); }
+  catch { return null; }
 }
 export function clearRequest(key: string) {
   try {

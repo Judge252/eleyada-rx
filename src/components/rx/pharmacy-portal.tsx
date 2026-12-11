@@ -16,7 +16,7 @@ import {
   clearRequest,
   formatDate,
   localName,
-  rememberRequest,
+  savePending, loadPending,
 } from "./shell";
 
 type LookupItem = {
@@ -35,6 +35,7 @@ type Lookup = {
   state: "eligible" | "partial" | "dispensed" | "cancelled" | "expired";
   prescription_id?: string;
   lookup_id?: string;
+  confirmation_expires_at?: string;
   doctor_name?: string;
   clinic_name?: string;
   doctor_name_he?: string | null;
@@ -73,6 +74,7 @@ export function PharmacyPortal() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [uncertain, setUncertain] = useState(false);
+  const [expired, setExpired] = useState(false);
   const [receipt, setReceipt] = useState<FillReceipt | null>(null);
   const [formError, setFormError] = useState(false);
   const request = useRef<string | null>(null);
@@ -80,21 +82,40 @@ export function PharmacyPortal() {
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    try {
-      request.current = sessionStorage.getItem("rx.fill.request");
-      lookupId.current = sessionStorage.getItem("rx.fill.lookup");
-    } catch {}
+    const saved = loadPending<{found: Lookup; identifier: string; code: string; amounts: Record<string,string>; label: string; requestId: string}>("rx.fill.pending");
+    const savedLookupId = saved?.found?.lookup_id;
+    if (!saved || !savedLookupId) return;
+    const frame = requestAnimationFrame(() => {
+      request.current = saved.requestId;
+      lookupId.current = savedLookupId;
+      setIdentifier(saved.identifier);
+      setPatientId(saved.identifier);
+      setCode(saved.code);
+      setFound(saved.found);
+      setAmounts(saved.amounts);
+      setLabel(saved.label);
+      setIdentityOk(true);
+      setUncertain(true);
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   const fillable = found && FILLABLE.includes(found.state) && !receipt;
+  useEffect(() => {
+    if (!fillable || uncertain || !found.confirmation_expires_at) return;
+    const delay = Date.parse(found.confirmation_expires_at) - Date.now();
+    const timer = window.setTimeout(() => { setExpired(true); setIdentityOk(false); }, Math.max(0, delay));
+    return () => window.clearTimeout(timer);
+  }, [found, fillable, uncertain]);
+
   const parsed = (found?.items ?? []).map((item) => {
-    const raw = (amounts[item.id] ?? "").trim();
+    const raw = (amounts[item.id] ?? "");
     const value = raw === "" ? 0 : Number(raw);
     return { item, raw, value };
   });
   const invalid = parsed.some(
     ({ raw, value, item }) =>
-      raw !== "" && (!Number.isSafeInteger(value) || value < 0 || value > item.remaining),
+      raw !== "" && (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || value < 0 || value > item.remaining),
   );
   const chosen = parsed.filter(({ value }) => Number.isSafeInteger(value) && value > 0);
   const completes =
@@ -102,8 +123,9 @@ export function PharmacyPortal() {
     chosen.length > 0 &&
     parsed.every(({ item, value }) => (Number.isSafeInteger(value) ? value : 0) === item.remaining);
 
-  async function find(e: FormEvent) {
-    e.preventDefault();
+  async function find(e?: FormEvent) {
+    e?.preventDefault();
+    setIdentityOk(false);
     setFeedback("");
     setFound(null);
     setReceipt(null);
@@ -119,6 +141,7 @@ export function PharmacyPortal() {
     setBusy(false);
     const result = reply.result as Lookup | undefined;
     if (result?.patient && Array.isArray(result.items)) {
+      setExpired(false);
       setFound(result);
       setPatientId(proof.identifier);
       setAmounts({});
@@ -160,14 +183,13 @@ export function PharmacyPortal() {
     });
     setUncertain(false);
     setFeedback("");
-    clearRequest("rx.fill.request");
-    clearRequest("rx.fill.lookup");
+    clearRequest("rx.fill.pending");
     request.current = null;
     lookupId.current = null;
   }
 
   async function submit() {
-    if (!found?.lookup_id || !found.prescription_id || busy) return;
+    if (!found?.lookup_id || !found.prescription_id || busy || (expired && !uncertain)) return;
     const name = pharmacyLabel(label);
     if (invalid) return setFeedback("rx_fill_over");
     if (chosen.length === 0) return setFeedback("rx_fill_need_qty");
@@ -176,11 +198,11 @@ export function PharmacyPortal() {
       localStorage.setItem(LABEL_KEY, name);
     } catch {}
     setBusy(true);
-    request.current ??= rememberRequest("rx.fill.request");
+    request.current ??= crypto.randomUUID();
     lookupId.current = found.lookup_id;
-    try {
-      sessionStorage.setItem("rx.fill.lookup", found.lookup_id);
-    } catch {}
+    if (!uncertain && !savePending("rx.fill.pending", { found, identifier: patientId, code, amounts, label: name, requestId: request.current })) {
+      setBusy(false); setFeedback("rx_storage"); return;
+    }
     const reply = await api({
       operation: "fill",
       requestId: request.current,
@@ -193,7 +215,13 @@ export function PharmacyPortal() {
     setBusy(false);
     if (reply.result) finish(reply.result as FillReceipt);
     else {
-      setUncertain(["unavailable", "uncertain"].includes(reply.state ?? ""));
+      const unsure = (uncertain && reply.state !== "conflict") || ["unavailable", "uncertain"].includes(reply.state ?? "");
+      setUncertain(unsure);
+      if (!unsure) {
+        clearRequest("rx.fill.pending");
+        request.current = null;
+        if (reply.state === "conflict") { await find(); return; }
+      }
       setFeedback(reply.message ?? messages.unavailable);
     }
   }
@@ -348,16 +376,16 @@ export function PharmacyPortal() {
                     className="cx-input cx-ltr cx-mono"
                     inputMode="numeric"
                     autoComplete="off"
-                    disabled={busy || item.remaining === 0}
+                    disabled={busy || uncertain || item.remaining === 0}
                     placeholder="0"
                     value={amounts[item.id] ?? ""}
                     aria-invalid={(() => {
-                      const raw = (amounts[item.id] ?? "").trim();
+                      const raw = (amounts[item.id] ?? "");
                       const v = Number(raw);
-                      return raw !== "" && (!Number.isSafeInteger(v) || v < 0 || v > item.remaining);
+                      return raw !== "" && (!/^\d+$/.test(raw) || !Number.isSafeInteger(v) || v < 0 || v > item.remaining);
                     })()}
                     onChange={(e) =>
-                      setAmounts((a) => ({ ...a, [item.id]: e.target.value.replace(/[^0-9]/g, "") }))
+                      setAmounts((a) => ({ ...a, [item.id]: e.target.value }))
                     }
                   />
                 </label>
@@ -365,13 +393,15 @@ export function PharmacyPortal() {
             ))}
           </div>
           <div className="cx-actions">
-            <button type="button" className="cx-btn is-secondary" disabled={busy} onClick={fillAll}>
+            <button type="button" className="cx-btn is-secondary" disabled={busy || uncertain} onClick={fillAll}>
               {t("rx_fill_all")}
             </button>
-            <button type="button" className="cx-btn is-quiet" disabled={busy} onClick={() => setAmounts({})}>
+            <button type="button" className="cx-btn is-quiet" disabled={busy || uncertain} onClick={() => setAmounts({})}>
               {t("rx_fill_clear")}
             </button>
           </div>
+          {expired && !uncertain && <Notice tone="warn">{t("rx_expired_lookup")}</Notice>}
+          {invalid && <Notice tone="error">{t(parsed.some(({raw}) => raw && !/^\d+$/.test(raw)) ? "rx_whole" : "rx_fill_over")}</Notice>}
           {chosen.length > 0 && !invalid && (
             <p className="cx-hint" role="status">
               {t(completes ? "rx_fill_will_complete" : "rx_fill_will_partial")}
@@ -381,7 +411,7 @@ export function PharmacyPortal() {
             <input
               type="checkbox"
               checked={identityOk}
-              disabled={busy}
+              disabled={busy || uncertain || expired}
               onChange={(e) => setIdentityOk(e.target.checked)}
             />
             <span>{t("rx_confirm_identity")}</span>
@@ -394,6 +424,7 @@ export function PharmacyPortal() {
               dir="auto"
               maxLength={120}
               autoComplete="organization"
+              disabled={busy || uncertain}
               value={label}
               onChange={(e) => setLabel(e.target.value)}
             />
@@ -403,7 +434,7 @@ export function PharmacyPortal() {
           <div className="cx-actions">
             <button
               className="cx-btn"
-              disabled={busy || !identityOk || chosen.length === 0 || invalid || !pharmacyLabel(label)}
+              disabled={busy || (expired && !uncertain) || !identityOk || chosen.length === 0 || invalid || !pharmacyLabel(label)}
               onClick={submit}
             >
               {busy ? t("rx_issuing") : uncertain ? t("rx_retry_dispense") : t("rx_fill_submit")}
@@ -413,6 +444,7 @@ export function PharmacyPortal() {
                 {t("rx_recover_dispense")}
               </button>
             )}
+            <button className="cx-btn is-secondary" disabled={busy || uncertain} onClick={() => find()}>{t("rx_refresh")}</button>
             <button className="cx-btn is-secondary" disabled={busy || uncertain} onClick={reset}>
               {t("rx_start_over")}
             </button>
