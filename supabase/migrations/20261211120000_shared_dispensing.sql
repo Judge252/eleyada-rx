@@ -36,6 +36,9 @@ language sql stable security definer set search_path='' as $$
   );
 $$;
 
+grant rx_pharmacy_executor to current_user with inherit false, set true;
+grant create on schema public to rx_pharmacy_executor;
+set local role rx_pharmacy_executor;
 create or replace function public.lookup_pharmacy_prescription(p_reference text) returns jsonb
 language plpgsql volatile security definer set search_path='' set timezone='UTC' set lock_timeout='3s' set statement_timeout='8s' as $$
 declare c record; resolved record; p record; token uuid; completion timestamptz; checked timestamptz; items jsonb; patient jsonb;
@@ -109,6 +112,13 @@ begin
   end;
 end;
 $$;
+reset role;
+revoke create on schema public from rx_pharmacy_executor;
+revoke rx_pharmacy_executor from current_user;
+
+grant rx_public_executor to current_user with inherit false, set true;
+grant create on schema public to rx_public_executor;
+set local role rx_public_executor;
 create or replace function public.public_fill_prescription(p_lookup_id uuid,p_prescription_id uuid,p_request_id uuid,p_identity_confirmed boolean,p_items jsonb,p_pharmacy_label text)
 returns jsonb language plpgsql volatile security definer set search_path='' set timezone='UTC' set lock_timeout='3s' set statement_timeout='8s' as $$
 declare l rx_private.public_lookups; f rx_private.fills; p record; st jsonb; it jsonb; checked timestamptz; fill uuid; rem integer; requested integer:=0; left_total integer;
@@ -169,4 +179,7 @@ begin
   end;
 end;
 $$;
+reset role;
+revoke create on schema public from rx_public_executor;
+revoke rx_public_executor from current_user;
 commit;
