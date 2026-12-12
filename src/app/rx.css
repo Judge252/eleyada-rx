@@ -178,16 +178,25 @@
   resize: vertical;
   min-height: 84px;
 }
-.cx-input:focus,
-.cx-textarea:focus,
-.cx-btn:focus-visible,
+:is(.cx-input, .cx-textarea):focus {
+  --field-ring: var(--cx-primary);
+  border-color: var(--field-ring);
+  box-shadow: 0 0 0 1px var(--field-ring);
+  outline: 2px solid transparent;
+  outline-offset: -1px;
+}
+.cx-btn:focus-visible {
+  outline: 2px solid var(--cx-primary);
+  outline-offset: 2px;
+}
 .cx-nav a:focus-visible,
 .cx-check input:focus-visible,
 .cx-link:focus-visible {
   outline: none;
   box-shadow: var(--cx-focus);
 }
-.cx-input[aria-invalid="true"] {
+:is(.cx-input, .cx-textarea):is([aria-invalid="true"], :user-invalid) {
+  --field-ring: var(--cx-danger);
   border-color: var(--cx-danger);
 }
 .cx-ltr {
@@ -201,7 +210,7 @@
 }
 .cx-btn {
   min-height: 44px;
-  padding: 0 18px;
+  padding: 9px 16px;
   border-radius: var(--cx-radius);
   border: 1px solid var(--cx-primary);
   background: var(--cx-primary);
@@ -217,6 +226,10 @@
 }
 .cx-btn:hover:not(:disabled) {
   background: var(--cx-primary-hover);
+  border-color: var(--cx-primary-hover);
+}
+.cx-btn:active:not(:disabled) {
+  box-shadow: inset 0 0 0 2px currentColor;
 }
 .cx-btn:disabled {
   opacity: 0.5;
@@ -236,6 +249,10 @@
   border-color: transparent;
   min-height: 36px;
   padding: 0 10px;
+}
+.cx-btn.is-quiet:hover:not(:disabled) {
+  background: var(--cx-danger-soft);
+  border-color: var(--cx-danger);
 }
 .cx-actions {
   display: flex;
