@@ -198,7 +198,7 @@ test("doctor with inactive entitlement cannot confirm issuance", async ({ page }
   await page.locator("#med-1-quantity").fill("1");
   await page.getByRole("button", { name: "Review prescription", exact: true }).click();
   await expect(page.getByRole("button", { name: "Confirm and issue prescription" })).toBeDisabled();
-  await expect(page.getByText(/subscription is inactive/).first()).toBeVisible();
+  await expect(page.getByText(/prescribing access is inactive/).first()).toBeVisible();
 });
 test("pharmacy: ID alone is blocked; ID + code shows history from another pharmacy; partial fill keeps one request across uncertainty", async ({
   page,

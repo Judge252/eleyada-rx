@@ -1,5 +1,5 @@
 // Usernames are login identifiers only. They are NOT authorization claims: access is decided by
-// app_users / prescribers / clinic_memberships / entitlements in the database on every request.
+// app_users / prescribers / clinic_memberships in the database on every request.
 // Supabase Auth requires an email identity, so a username maps deterministically to a reserved,
 // non-deliverable address. There is no username -> email lookup, directory, table or RPC.
 export const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,31}$/;

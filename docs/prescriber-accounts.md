@@ -4,7 +4,7 @@ Doctors sign in at `/login` with a **username and password**. Supabase Auth stor
 
 ## How a username maps to an identity
 
-Supabase Auth needs an email-shaped identity, so `username` maps deterministically to `username@prescribers.clinic-rx.invalid` (reserved, non-deliverable; override the domain with `RX_LOGIN_EMAIL_DOMAIN` on the server only). There is no table, RPC or endpoint that turns a username into an email, and a username is **never an authorization claim**: access still comes from `app_users` / `prescribers` / `clinic_memberships` / entitlements, checked in the database on every request.
+Supabase Auth needs an email-shaped identity, so `username` maps deterministically to `username@prescribers.clinic-rx.invalid` (reserved, non-deliverable; override the domain with `RX_LOGIN_EMAIL_DOMAIN` on the server only). There is no table, RPC or endpoint that turns a username into an email, and a username is **never an authorization claim**: access still comes from `app_users` / `prescribers` / `clinic_memberships`, checked in the database on every request.
 
 Username rule: lowercase `a-z 0-9 . _ -`, 3–32 characters, starts with a letter or digit.
 
@@ -24,14 +24,13 @@ insert into public.clinic_memberships(user_id,clinic_id) values ('AUTH_UUID'::uu
 commit;
 ```
 
-New clinic (same rule: Hebrew + English name, then an active entitlement):
+New clinic (same rule: Hebrew + English name):
 
 ```sql
-with c as (insert into public.clinics(name,name_he,name_en) values ('שם בעברית','שם בעברית','English Name') returning id)
-insert into public.clinic_entitlements(clinic_id,is_active,starts_at,ends_at) select id,true,now(),null from c;
+insert into public.clinics(name,name_he,name_en) values ('שם בעברית','שם בעברית','English Name');
 ```
 
-3. Entitlement is per clinic (`clinic_entitlements`); inactive entitlement blocks **new** issuance only. Records and cancellation stay available.
+3. Active approved doctors with an active clinic membership and active clinic can prescribe without a subscription.
 4. Check that the username signs in, then record nothing secret.
 
 ## Existing doctor (e.g. the legacy approved prescriber)

@@ -30,7 +30,6 @@ test("admin, doctor, and pharmacy workflows on local Next.js and PostgreSQL", { 
     const pharmacist = await auth.add("pharm-test"+suffix,originalPassword);
     await q("insert into rx_private.admin_accounts(user_id,display_name) values($1,'First Admin'),($2,'Second Admin')",[first.id,second.id]);
     await q("insert into public.clinics(id,name) values($1,'Synthetic Clinic')",[clinic]);
-    await q("insert into public.clinic_entitlements(clinic_id,is_active) values($1,true)",[clinic]);
     await q("insert into public.pharmacies(id,name) values($1,'Synthetic Signed Pharmacy')",[pharmacy]);
     await q("insert into public.app_users(id,role,pharmacy_id) values($1,'pharmacist',$2)",[pharmacist.id,pharmacy]);
     await q("select vault.create_secret($1,'al_eyada_rx.lookup.v1')",[secret]);
@@ -98,11 +97,15 @@ test("admin, doctor, and pharmacy workflows on local Next.js and PostgreSQL", { 
     await expect(doctor).toHaveURL(/\/login\?changed=1/);
     await login(doctor,"doctor-local",newPassword);
     await expect(doctor.locator(".cx-aside")).toContainText("1204990");
+    await expect(doctor.locator(".cx-aside .cx-state-pill")).toHaveText("Active");
+    // Even a legacy inactive subscription must not block an enrolled doctor.
+    await q("insert into public.clinic_entitlements(clinic_id,is_active) values($1,false)",[clinic]);
     const doctorRow = (await q("select id from auth.users where email=$1", ["doctor-local"+suffix])).rows[0];
     const doctorSession = await auth.startSession(doctorRow);
     assert.equal((await providerCall("rx_admin_doctors", doctorSession.access_token)).status, 403);
     await doctor.goto(base+"/admin/activity");
     await expect(doctor).toHaveURL(base+"/");
+    await expect(doctor.locator(".cx-aside .cx-state-pill")).toHaveText("Active");
     await doctor.locator("#patient-name").fill("Synthetic Patient");
     await doctor.locator("#patient-id").fill("000012345");
     await doctor.locator("#med-1-name").fill("Synthetic medication");
