@@ -25,7 +25,14 @@ export const getAccount = cache(async (): Promise<Account | null> => {
       .select("id, role, pharmacy_id, is_active")
       .eq("id", user.id)
       .maybeSingle();
-    if (memberError || !validMembership(member)) return null;
+    if (memberError) return null;
+    if (!member) {
+      const admin = await client.rpc("rx_admin_identity");
+      return !admin.error && admin.data
+        ? { id: user.id, email: user.email ?? "", role: "admin", pharmacy: null, displayName: admin.data }
+        : null;
+    }
+    if (!validMembership(member)) return null;
     if (member.role === "doctor") {
       const context = await client.rpc("get_prescriber_context");
       if (
@@ -59,7 +66,20 @@ export const getAccount = cache(async (): Promise<Account | null> => {
 
 export async function requireRole(role: AppRole) {
   const account = await getAccount();
-  if (!account) redirect("/login?reason=access");
+  if (!account) {
+    if (role === "doctor" && await passwordChangeRequired()) redirect("/change-password");
+    redirect("/login?reason=access");
+  }
   if (account.role !== role) redirect(roleHome(account.role));
   return account;
+}
+
+export async function passwordChangeRequired() {
+  const client = await createServerSupabaseClient();
+  try {
+    const result = await client.rpc("rx_password_change_required");
+    return result.data === true && !result.error;
+  } catch {
+    return false;
+  }
 }

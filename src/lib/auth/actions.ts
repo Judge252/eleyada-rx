@@ -5,7 +5,8 @@ import { headers } from "next/headers";
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { getAccount } from "./server";
+import { getAccount, passwordChangeRequired } from "./server";
+import { roleHome } from "./access";
 import { loginEmail, normalizeUsername } from "./username";
 import { signInErrorMessage, signInUnavailable } from "./sign-in-errors";
 
@@ -41,13 +42,14 @@ export async function signIn(_previous: AuthState, values: FormData): Promise<Au
     return { message: signInUnavailable };
   }
   const account = await getAccount();
-  if (!account || account.role !== "doctor") {
+  if (!account && await passwordChangeRequired()) redirect("/change-password");
+  if (!account || account.role === "pharmacist") {
     const client = await createServerSupabaseClient();
     await client.auth.signOut({ scope: "local" });
     return { message: genericFailure };
   }
   revalidatePath("/", "layout");
-  redirect("/");
+  redirect(roleHome(account.role));
 }
 
 export async function signOut(_previous: AuthState): Promise<AuthState> {

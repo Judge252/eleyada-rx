@@ -37,6 +37,7 @@ type Lookup = {
   lookup_id?: string;
   confirmation_expires_at?: string;
   doctor_name?: string;
+  medical_license_number?: string | null;
   clinic_name?: string;
   doctor_name_he?: string | null;
   doctor_name_en?: string | null;
@@ -176,6 +177,7 @@ export function PharmacyPortal() {
                 at: r.filled_at,
                 pharmacy: r.pharmacy_label,
                 complete: r.completes,
+                self_reported: true,
                 items: r.items.map(({ medication_name, quantity }) => ({ medication_name, quantity })),
               },
             ],
@@ -260,6 +262,7 @@ export function PharmacyPortal() {
     ? {
         clinic: localName(locale, found.clinic_name_he, found.clinic_name_en, found.clinic_name),
         doctor: localName(locale, found.doctor_name_he, found.doctor_name_en, found.doctor_name),
+        medicalLicense: found.medical_license_number,
         issuedAt: found.issued_at,
         expiresAt: found.expires_at,
         patientName: found.patient.name,

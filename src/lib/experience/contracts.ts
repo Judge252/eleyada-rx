@@ -24,6 +24,7 @@ export type PrescriberContext = {
   doctor_name_en?: string | null;
   clinic_name_he?: string | null;
   clinic_name_en?: string | null;
+  medical_license_number?: string | null;
   entitled?: boolean;
 };
 export type Receipt = {
@@ -34,6 +35,7 @@ export type Receipt = {
   clinic_name?: string;
   prescription_id?: string;
   accessCode?: string;
+  medical_license_number?: string | null;
   state?: string;
   dispensed_at?: string;
   replayed?: boolean;
@@ -159,6 +161,7 @@ export function fillInput(value: Record<string, unknown>) {
 export type FillHistoryEntry = {
   at: string;
   pharmacy: string | null;
+  self_reported?: boolean;
   complete: boolean;
   items: { medication_name: string; quantity: number }[];
 };

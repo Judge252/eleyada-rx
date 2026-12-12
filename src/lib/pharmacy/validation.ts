@@ -20,6 +20,10 @@ export type PharmacyResult =
       database_time: string;
       patient: { name: string; patient_identifier: string | null };
       items: (DraftItem & { remaining?: number })[];
+      doctor_name?: string;
+      doctor_name_he?: string | null;
+      doctor_name_en?: string | null;
+      medical_license_number?: string | null;
       history?: import("../experience/contracts").FillHistoryEntry[];
     }
   | { state: "cancelled" | "expired"; database_time: string }

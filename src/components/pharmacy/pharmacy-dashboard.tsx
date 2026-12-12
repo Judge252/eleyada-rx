@@ -228,7 +228,9 @@ export function PharmacyDashboard({ pharmacyName }: { pharmacyName: string }) {
               {t("الأدوية (")}
               {result.items.length})
             </h3>
-            {result.history?.map((entry) => <p key={entry.at}>{time(entry.at, locale)} · {entry.pharmacy} · {entry.items.map(i => i.medication_name + " × " + i.quantity).join(", ")}</p>)}
+            {result.doctor_name && <p><bdi>{(locale === "he" ? result.doctor_name_he : result.doctor_name_en) ?? result.doctor_name}</bdi>
+              {result.medical_license_number && <> · {t("rx_medical_license")} <bdi>{result.medical_license_number}</bdi></>}</p>}
+            {result.history?.map((entry) => <p key={entry.at}>{time(entry.at, locale)} · {entry.pharmacy} {entry.self_reported && t("rx_self_reported")} · {entry.items.map(i => i.medication_name + " × " + i.quantity).join(", ")}</p>)}
             {result.items.map((item, index) => (
               <div className="document-medication" key={index}>
                 <div className="medication-name">

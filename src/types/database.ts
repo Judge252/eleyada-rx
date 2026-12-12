@@ -12,6 +12,7 @@ export type Database = {
     Tables: {
       app_users: {
         Row: {
+          clinical_sessions_after: string | null;
           created_at: string;
           id: string;
           is_active: boolean;
@@ -20,6 +21,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          clinical_sessions_after?: string | null;
           created_at?: string;
           id: string;
           is_active?: boolean;
@@ -27,6 +29,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"];
         };
         Update: {
+          clinical_sessions_after?: string | null;
           created_at?: string;
           id?: string;
           is_active?: boolean;
@@ -277,6 +280,7 @@ export type Database = {
           display_name: string;
           display_name_en: string | null;
           display_name_he: string | null;
+          medical_license_number: string | null;
           user_id: string;
         };
         ComputedFields: never;
@@ -285,6 +289,7 @@ export type Database = {
           display_name: string;
           display_name_en?: string | null;
           display_name_he?: string | null;
+          medical_license_number?: string | null;
           user_id: string;
         };
         Update: {
@@ -292,6 +297,7 @@ export type Database = {
           display_name?: string;
           display_name_en?: string | null;
           display_name_he?: string | null;
+          medical_license_number?: string | null;
           user_id?: string;
         };
         Relationships: [
@@ -362,6 +368,7 @@ export type Database = {
           expires_at: string | null;
           id: string;
           issued_at: string | null;
+          medical_license_number: string | null;
           patient_id: string;
           reference_digest: string | null;
           status: Database["public"]["Enums"]["prescription_status"];
@@ -377,6 +384,7 @@ export type Database = {
           expires_at?: string | null;
           id?: string;
           issued_at?: string | null;
+          medical_license_number?: string | null;
           patient_id: string;
           reference_digest?: string | null;
           status?: Database["public"]["Enums"]["prescription_status"];
@@ -391,6 +399,7 @@ export type Database = {
           expires_at?: string | null;
           id?: string;
           issued_at?: string | null;
+          medical_license_number?: string | null;
           patient_id?: string;
           reference_digest?: string | null;
           status?: Database["public"]["Enums"]["prescription_status"];
@@ -522,6 +531,48 @@ export type Database = {
       };
       reveal_doctor_reference: { Args: { p_id: string }; Returns: Json };
       reveal_doctor_short_code: { Args: { p_id: string }; Returns: Json };
+      rx_admin_activity: { Args: { p_offset?: number }; Returns: Json };
+      rx_admin_auth_target: {
+        Args: { p_email?: string; p_id?: string };
+        Returns: Json;
+      };
+      rx_admin_doctor_status: {
+        Args: { p_active: boolean; p_id: string };
+        Returns: undefined;
+      };
+      rx_admin_doctors: { Args: Record<PropertyKey, never>; Returns: Json };
+      rx_admin_find_prescriptions: {
+        Args: {
+          p_clinic?: string;
+          p_doctor?: string;
+          p_from?: string;
+          p_identifier?: string;
+          p_offset?: number;
+          p_reference?: string;
+          p_status?: string;
+          p_to?: string;
+        };
+        Returns: Json;
+      };
+      rx_admin_identity: { Args: Record<PropertyKey, never>; Returns: string };
+      rx_admin_prescription: { Args: { p_id: string }; Returns: Json };
+      rx_admin_save_doctor: {
+        Args: {
+          p_clinic: string;
+          p_create: boolean;
+          p_email?: string;
+          p_en: string;
+          p_he: string;
+          p_id: string;
+          p_license: string;
+          p_version?: string;
+        };
+        Returns: undefined;
+      };
+      rx_password_change_required: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
       save_doctor_draft: {
         Args: {
           p_doctor_notes: string;

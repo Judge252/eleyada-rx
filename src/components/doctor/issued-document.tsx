@@ -351,6 +351,7 @@ export function IssuedDocument({
           <section>
             <h2>{t("حساب الطبيب")}</h2>
             <p dir="ltr">{doctorEmail}</p>
+            {lifecycle?.medical_license_number && <p>{t("rx_medical_license")} <bdi>{lifecycle.medical_license_number}</bdi></p>}
           </section>
           <section>
             <strong>{t("لا يوجد توقيع أو ختم قانوني")}</strong>

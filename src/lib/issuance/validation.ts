@@ -25,6 +25,7 @@ export type Review = {
 export type Lifecycle = {
   status: "draft" | "issued" | "expired" | "cancelled";
   issued_at: string | null;
+  medical_license_number?: string | null;
   expires_at: string | null;
   database_time: string;
   dispensed: boolean;

@@ -1,6 +1,7 @@
 "use client";
 import Image from "next/image";
 import { useI18n } from "@/lib/i18n/client";
+import { cancellationReasons, type CancellationReason } from "@/lib/issuance/validation";
 import { formatDate } from "./shell";
 
 export type SheetItem = {
@@ -15,6 +16,7 @@ export type SheetItem = {
 export type SheetData = {
   clinic?: string | null;
   doctor?: string | null;
+  medicalLicense?: string | null;
   issuedAt?: string;
   expiresAt?: string;
   patientName: string;
@@ -24,13 +26,15 @@ export type SheetData = {
   // true = performed, false = not performed, null/undefined = not recorded (older prescriptions: not shown).
   allergyTest?: boolean | null;
   code?: string;
-  status?: "dispensed" | "cancelled" | "expired" | "partial";
+  status?: "draft" | "dispensed" | "cancelled" | "expired" | "partial";
   dispensedAt?: string;
+  cancellation?: { at: string; reason: string; actor: string } | null;
   // Pharmacy portal only: what was dispensed, where and when (pharmacy names as entered, unverified).
   history?: {
     at: string;
     pharmacy: string | null;
     complete: boolean;
+    self_reported?: boolean;
     items: { medication_name: string; quantity: number }[];
   }[];
 };
@@ -63,16 +67,20 @@ export function PrescriptionSheet({ data }: { data: SheetData }) {
 
       {data.status && (
         <div className="cx-sheet-status" role="status">
-          {t(`rx_state_${data.status}`)}
+          {t(data.status === "draft" ? "admin_status_draft" : `rx_state_${data.status}`)}
         </div>
       )}
 
+      {data.cancellation && <p className="cx-sheet-block">
+        {t("admin_cancelled_at")} <bdi>{formatDate(data.cancellation.at, locale)}</bdi> · <bdi>{t(cancellationReasons[data.cancellation.reason as CancellationReason] ?? data.cancellation.reason)}</bdi>
+      </p>}
       <section className="cx-sheet-parties" aria-label={t("rx_prescriber")}>
         <div className="cx-party">
           <span className="cx-sheet-label">{t("rx_prescriber")}</span>
           <strong className="cx-party-doctor">
             <bdi>{data.doctor || "—"}</bdi>
           </strong>
+          {data.medicalLicense && <span className="cx-sheet-label">{t("rx_medical_license")} <bdi>{data.medicalLicense}</bdi></span>}
         </div>
         <div className="cx-party">
           <span className="cx-sheet-label">{t("rx_context_clinic")}</span>
@@ -209,7 +217,7 @@ export function PrescriptionSheet({ data }: { data: SheetData }) {
                 <li key={i}>
                   <div className="cx-history-head">
                     <strong>
-                      <bdi>{h.pharmacy || t("rx_hist_unknown_pharmacy")}</bdi>
+                      <bdi>{h.pharmacy || t("rx_hist_unknown_pharmacy")}</bdi>{h.self_reported && <small> · {t("rx_self_reported")}</small>}
                     </strong>
                     <span>
                       <bdi>{formatDate(h.at, locale)}</bdi>

@@ -1,0 +1,44 @@
+.rx-admin { min-height: 100vh; }
+.rx-admin-header { background: var(--cx-surface, #fff); border-bottom: 1px solid var(--cx-line, #cad6db); }
+.rx-admin-main, .rx-admin-bar, .rx-admin-nav { width: min(100% - 2rem, 74rem); margin-inline: auto; }
+.rx-admin-main { padding-block: 2rem 4rem; }
+.rx-admin-bar, .rx-admin-account, .rx-admin-nav, .rx-admin-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .75rem;
+}
+.rx-admin-bar { justify-content: space-between; padding-block: 1rem; }
+.rx-admin-brand { font-weight: 750; text-decoration: none; display: flex; gap: .75rem; }
+.rx-admin-brand span { font-weight: 550; }
+.rx-admin-account { gap: .5rem; }
+.rx-admin-nav { gap: .25rem; }
+.rx-admin-nav a { padding: .65rem .8rem; text-underline-offset: .28em; }
+.rx-admin-nav a:hover, .rx-admin-result:hover { background: var(--cx-primary-soft); }
+.rx-admin-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 1rem; border: 0; padding: 0; margin: 0; align-items: end; }
+.rx-admin-fields .cx-field { min-width: 0; }
+.rx-admin-create summary, .rx-admin-row summary { cursor: pointer; }
+.rx-admin-create > form { margin-block-start: 1.25rem; }
+.rx-admin-filter { max-width: 23rem; margin-block: 1.25rem; }
+.rx-admin-list { border-block-start: 1px solid var(--cx-line, #cad6db); }
+.rx-admin-row, .rx-admin-result, .rx-admin-timeline li { border-block-end: 1px solid var(--cx-line, #cad6db); }
+.rx-admin-row summary, .rx-admin-result { display: grid; align-items: center; gap: .75rem; padding: 1rem .45rem; }
+.rx-admin-row summary { grid-template-columns: 1.15fr 1fr .9fr auto; }
+.rx-admin-row summary small { display: block; }
+.rx-admin-row-body { padding: .75rem 0 1.25rem; }
+.rx-admin-row-body > form + form, .rx-admin-secret, .rx-admin-list > .rx-admin-actions { margin-block-start: 1rem; }
+.rx-admin-result { grid-template-columns: 1.2fr 1.2fr .8fr 1.1fr .7fr; text-decoration: none; }
+.rx-admin-secret { display: grid; gap: .65rem; justify-items: start; padding: 1rem; border: 1px solid var(--cx-line, #cad6db); }
+.rx-admin-secret output { overflow-wrap: anywhere; font-family: monospace; }
+.rx-admin-timeline { padding: 0; list-style: none; margin-block: 1.25rem; }
+.rx-admin-timeline li { padding: 1rem 0; display: grid; grid-template-columns: 1fr auto; gap: .35rem 1rem; overflow-wrap: anywhere; }
+.rx-admin-timeline p, .rx-admin-timeline dl { margin: .15rem 0; }
+.rx-admin-timeline dl { grid-column: 1 / -1; }
+.rx-admin-timeline dl > div { display: flex; gap: .6rem; align-items: baseline; }
+.rx-admin-timeline dd { margin: 0; }
+.rx-admin-timeline time, .rx-admin-result time { font-variant-numeric: tabular-nums; }
+.rx-admin-actions + .cx-panel { margin-block-start: 1rem; }
+@media (max-width: 640px) {
+  .rx-admin-row summary, .rx-admin-result, .rx-admin-timeline li { grid-template-columns: 1fr 1fr; }
+  .rx-admin-bar { align-items: start; }
+}
+@media print {
+  .rx-admin-main { width: auto; padding: 0; }
+}

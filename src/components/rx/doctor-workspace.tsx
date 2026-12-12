@@ -192,6 +192,7 @@ export function DoctorWorkspace() {
         </dd>
         <dt>{t("rx_context_clinic")}</dt>
         <dd>{clinicName ?? "—"}</dd>
+        {context.medical_license_number && <><dt>{t("rx_medical_license")}</dt><dd><bdi>{context.medical_license_number}</bdi></dd></>}
         <dt>{t("rx_context_sub")}</dt>
         <dd>
           <span className={`cx-state-pill ${context.entitled ? "" : "is-off"}`}>
@@ -421,6 +422,7 @@ export function DoctorWorkspace() {
               {doctorName ?? t("rx_unverified")} ·{" "}
               {clinicName ?? "—"}
             </dd>
+            {context.medical_license_number && <><dt>{t("rx_medical_license")}</dt><dd><bdi>{context.medical_license_number}</bdi></dd></>}
             <dt>{t("rx_allergy_test")}</dt>
             <dd className="cx-allergy-review">
               {t(review.allergy_test ? "rx_allergy_yes" : "rx_allergy_no")}
@@ -482,6 +484,7 @@ export function DoctorWorkspace() {
               data={{
                 clinic: clinicName ?? receipt.clinic_name,
                 doctor: doctorName ?? receipt.doctor_name,
+                medicalLicense: receipt.medical_license_number,
                 issuedAt: receipt.issued_at,
                 expiresAt: receipt.expires_at,
                 patientName: review.name,

@@ -5,8 +5,8 @@ create role anon nologin nobypassrls;
 create role authenticated nologin nobypassrls;
 create role service_role nologin bypassrls;
 create schema auth;
-create table auth.users (id uuid primary key, raw_user_meta_data jsonb not null default '{}'::jsonb);
-create table auth.sessions (id uuid primary key, user_id uuid not null references auth.users(id), not_after timestamptz);
+create table auth.users (id uuid primary key, email text unique, email_confirmed_at timestamptz, encrypted_password text, raw_app_meta_data jsonb default '{}'::jsonb, raw_user_meta_data jsonb not null default '{}'::jsonb);
+create table auth.sessions (id uuid primary key, user_id uuid not null references auth.users(id), not_after timestamptz, created_at timestamptz default clock_timestamp());
 create function auth.jwt() returns jsonb language sql stable set search_path = '' as $$
   select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb);
 $$;

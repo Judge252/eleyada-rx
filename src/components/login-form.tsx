@@ -5,11 +5,13 @@ import { useI18n } from "@/lib/i18n/client";
 import { signIn } from "@/lib/auth/actions";
 import { Notice, Shell } from "@/components/rx/shell";
 
-// Doctor/clinic sign-in only. Pharmacy lookup is a separate, public screen.
+// Doctors and named administrators share the username sign-in.
 export function LoginForm({
   accessDenied = false,
+  passwordChanged = false,
 }: {
   accessDenied?: boolean;
+  passwordChanged?: boolean;
 }) {
   const { t } = useI18n();
   const [state, action, pending] = useActionState(signIn, { message: "" });
@@ -37,6 +39,7 @@ export function LoginForm({
     <Shell active="doctor" narrow>
       <h1 className="cx-title">{t("rx_login_title")}</h1>
       <p className="cx-lede">{t("rx_login_lede")}</p>
+      {passwordChanged && <Notice tone="ok">{t("admin_password_changed")}</Notice>}
       {message && <Notice tone="error">{t(message)}</Notice>}
       <form
         className="cx-panel"
