@@ -38,13 +38,14 @@ export async function manageDoctor(input: FormData): Promise<AdminState> {
     const p_he = value(input, "he");
     const p_en = value(input, "en");
     const p_license = value(input, "license");
-    const p_clinic = value(input, "clinic");
+    const p_clinic_name = value(input, "clinic");
     if (!p_he || p_he.length > 160 || !p_en || p_en.length > 160 ||
-        !/^[0-9]{1,32}$/.test(p_license) || !UUID.test(p_clinic)) return { error: "admin_invalid" };
-    const profile = { p_he, p_en, p_license, p_clinic };
+        !/^[0-9]{1,32}$/.test(p_license) || !p_clinic_name || p_clinic_name.length > 160) return { error: "admin_invalid" };
+    const profile = { p_he, p_en, p_license, p_clinic_name };
     if (action === "edit") {
-      const { error } = await client.rpc("rx_admin_save_doctor", { ...profile, p_id: id, p_create: false });
-      if (error) return { error: error.code === "22023" ? "admin_clinic_required" : "admin_failed" };
+      const { error } = await client.rpc("rx_admin_save_doctor_with_clinic_name", { ...profile, p_id: id, p_create: false });
+      if (error) return { error: error.code === "PT422" ? "admin_clinic_ambiguous" :
+        error.code === "22023" ? "admin_clinic_required" : "admin_failed" };
       revalidatePath("/admin/doctors");
       return { success: "admin_saved" };
     }
@@ -72,10 +73,11 @@ export async function manageDoctor(input: FormData): Promise<AdminState> {
       ({ password, version } = await resetPassword(userId, admin.id, "resume"));
     }
 
-    const { error } = await client.rpc("rx_admin_save_doctor", {
+    const { error } = await client.rpc("rx_admin_save_doctor_with_clinic_name", {
       ...profile, p_id: userId, p_create: true, p_email: email, p_version: version,
     });
     if (error) return { error: error.code === "23505" ? "admin_duplicate" :
+      error.code === "PT422" ? "admin_clinic_ambiguous" :
       error.code === "22023" ? "admin_clinic_required" : "admin_retry_onboarding" };
     revalidatePath("/admin/doctors");
     return { password, handoverId: randomUUID() };

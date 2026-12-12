@@ -75,7 +75,7 @@ test("admin, doctor, and pharmacy workflows on local Next.js and PostgreSQL", { 
     await create.getByLabel("Hebrew display name").fill("רופא בדיקה");
     await create.getByLabel("English display name").fill("Synthetic Doctor");
     await create.getByLabel("Medical license number").fill("1204990");
-    await create.getByLabel("Clinic").selectOption(clinic);
+    await create.getByLabel("Clinic").fill("Synthetic Clinic");
     await create.getByRole("button",{name:"Add doctor"}).click();
     await expect(create.locator("output")).toBeVisible();
     const temporary = await create.locator("output").textContent();

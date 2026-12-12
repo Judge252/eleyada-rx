@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { useI18n } from "@/lib/i18n/client";
 import { localName, Notice } from "@/components/rx/shell";
 import { manageDoctor } from "@/lib/admin/actions";
@@ -22,6 +22,8 @@ function Outcome({ state }: { state: AdminState }) {
 
 function DoctorForm({ clinics, doctor }: { clinics: Clinic[]; doctor?: Doctor }) {
   const { t, locale } = useI18n();
+  const clinicOptions = useId();
+  const clinic = clinics.find(item => item.id === doctor?.clinic_id);
   const [state, submit, pending] = useActionState((_previous: AdminState, data: FormData) => manageDoctor(data), {});
   return (
     <form action={submit}>
@@ -42,12 +44,13 @@ function DoctorForm({ clinics, doctor }: { clinics: Clinic[]; doctor?: Doctor })
           <input name="license" defaultValue={doctor?.license ?? ""} className="cx-input" dir="ltr" inputMode="numeric" maxLength={32} pattern="[0-9]{1,32}" required />
         </label>
         <label className="cx-field">{t("rx_context_clinic")}
-          <select name="clinic" defaultValue={doctor?.clinic_id ?? ""} className="cx-input" required>
-            <option value="" disabled>{t("admin_choose_clinic")}</option>
-            {clinics.filter(clinic => clinic.active || clinic.id === doctor?.clinic_id).map(clinic =>
-              <option value={clinic.id} key={clinic.id}>{localName(locale, clinic.name_he, clinic.name_en, clinic.name)}</option>
+          <input name="clinic" defaultValue={clinic?.name ?? ""} list={clinicOptions}
+            className="cx-input" dir="auto" placeholder={t("admin_type_clinic")} maxLength={160} required />
+          <datalist id={clinicOptions}>
+            {clinics.filter(item => item.active || item.id === doctor?.clinic_id).map(item =>
+              <option key={item.id} value={item.name} label={localName(locale, item.name_he, item.name_en, item.name) ?? undefined} />
             )}
-          </select>
+          </datalist>
         </label>
         <div className="rx-admin-actions"><button className="cx-btn">{t(doctor ? "admin_save" : "admin_create")}</button></div>
       </fieldset>

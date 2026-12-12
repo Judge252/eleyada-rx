@@ -569,6 +569,19 @@ export type Database = {
         };
         Returns: undefined;
       };
+      rx_admin_save_doctor_with_clinic_name: {
+        Args: {
+          p_clinic_name: string;
+          p_create: boolean;
+          p_email?: string;
+          p_en: string;
+          p_he: string;
+          p_id: string;
+          p_license: string;
+          p_version?: string;
+        };
+        Returns: undefined;
+      };
       rx_password_change_required: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;

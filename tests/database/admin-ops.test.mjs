@@ -73,6 +73,18 @@ test("operator scripts atomically bootstrap both admins and guard a single licen
     await asAdmin(save,[orphan,secondClinic,"רופא לדוגמה","Synthetic New Doctor","0001234",false,null,null]);
     assert.equal((await q("select clinic_id from public.clinic_memberships where user_id=$1",[orphan])).rows[0].clinic_id,secondClinic);
     assert.equal((await q("select medical_license_number from public.prescribers where user_id=$1",[orphan])).rows[0].medical_license_number,"0001234");
+    const saveByName = "select public.rx_admin_save_doctor_with_clinic_name($1,$2,$3,$4,$5,$6)";
+    const move = name => [orphan,name,"רופא לדוגמה","Synthetic New Doctor","0001234",false];
+    await asAdmin(saveByName,move("  Second   Synthetic clinic "));
+    assert.equal((await q("select clinic_id from public.clinic_memberships where user_id=$1",[orphan])).rows[0].clinic_id,secondClinic);
+
+    await assert.rejects(asAdmin(saveByName,[randomUUID(),...move("Never Saved Clinic").slice(1)]),{code:"PT404"});
+    assert.equal((await q("select id from public.clinics where name='Never Saved Clinic'")).rowCount,0);
+    await asAdmin(saveByName,move("מרפאה חדשה"));
+    await asAdmin(saveByName,move("מרפאה   חדשה"));
+    const assigned = await q("select c.name from public.clinics c join public.clinic_memberships m on m.clinic_id=c.id where m.user_id=$1",[orphan]);
+    assert.equal(assigned.rows[0].name,"מרפאה חדשה");
+    assert.equal((await q("select id from public.clinics where name='מרפאה חדשה'")).rowCount,1);
   } finally {
     await db.stop();
   }
