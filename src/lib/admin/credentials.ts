@@ -3,11 +3,13 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabasePublicConfig } from "@/lib/supabase/config";
 
+export class AuthConfigurationError extends Error {}
+
 export function authClient(privileged = false) {
   const { url, publishableKey } = getSupabasePublicConfig();
-  const key = privileged ? process.env.RX_SUPABASE_AUTH_SECRET : publishableKey;
+  const key = privileged ? process.env.RX_SUPABASE_AUTH_SECRET?.trim() : publishableKey;
   if (!key || (privileged && !key.startsWith("sb_secret_"))) {
-    throw new Error("Authentication configuration unavailable");
+    throw new AuthConfigurationError("Authentication configuration unavailable");
   }
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },

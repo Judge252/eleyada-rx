@@ -70,11 +70,15 @@ test("admin, doctor, and pharmacy workflows on local Next.js and PostgreSQL", { 
 
     await one.locator(".rx-admin-create summary").click();
     const create = one.locator(".rx-admin-create form");
-    await create.getByLabel("Username").fill("doctor-local");
+    await create.getByLabel("Username").fill("admin-one");
     await create.getByLabel("Hebrew display name").fill("רופא בדיקה");
     await create.getByLabel("English display name").fill("Synthetic Doctor");
     await create.getByLabel("Medical license number").fill("1204990");
     await create.getByLabel("Clinic").fill("Synthetic Clinic");
+    await create.getByRole("button",{name:"Add doctor"}).click();
+    await expect(create.getByText(/username is already in use/)).toBeVisible();
+    await expect(create.getByLabel("Clinic")).toHaveValue("Synthetic Clinic");
+    await create.getByLabel("Username").fill("doctor-local");
     await create.getByRole("button",{name:"Add doctor"}).click();
     await expect(create.locator("output")).toBeVisible();
     const temporary = await create.locator("output").textContent();

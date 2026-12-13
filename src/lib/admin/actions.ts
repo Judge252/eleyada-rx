@@ -7,7 +7,7 @@ import { loginEmail, normalizeUsername } from "@/lib/auth/username";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { normalizeIsraeliId } from "@/lib/experience/contracts";
 import { UUID } from "@/lib/drafts/validation";
-import { authClient, credentialUpdate, temporaryPassword } from "./credentials";
+import { AuthConfigurationError, authClient, credentialUpdate, temporaryPassword } from "./credentials";
 import type { AdminState, PrescriptionSummary } from "./types";
 
 const value = (input: FormData, key: string) => String(input.get(key) ?? "").trim();
@@ -66,6 +66,7 @@ export async function manageDoctor(input: FormData): Promise<AdminState> {
         app_metadata: { rx_onboarding: true, rx_password_pending: true, rx_password_version: version },
       });
       if (result.error || !result.data.user) {
+        if (result.error?.status === 401 || result.error?.status === 403) return { error: "admin_auth_config" };
         return { error: result.error?.code === "email_exists" ? "admin_duplicate" : "admin_failed" };
       }
       userId = result.data.user.id;
@@ -81,7 +82,8 @@ export async function manageDoctor(input: FormData): Promise<AdminState> {
       error.code === "22023" ? "admin_clinic_required" : "admin_retry_onboarding" };
     revalidatePath("/admin/doctors");
     return { password, handoverId: randomUUID() };
-  } catch {
+  } catch (error) {
+    if (error instanceof AuthConfigurationError) return { error: "admin_auth_config" };
     return { error: "admin_failed" };
   }
 }

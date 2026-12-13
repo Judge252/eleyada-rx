@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
+import { startTransition, useActionState, useId, useState } from "react";
 import { useI18n } from "@/lib/i18n/client";
 import { localName, Notice } from "@/components/rx/shell";
 import { manageDoctor } from "@/lib/admin/actions";
@@ -24,9 +24,17 @@ function DoctorForm({ clinics, doctor }: { clinics: Clinic[]; doctor?: Doctor })
   const { t, locale } = useI18n();
   const clinicOptions = useId();
   const clinic = clinics.find(item => item.id === doctor?.clinic_id);
-  const [state, submit, pending] = useActionState((_previous: AdminState, data: FormData) => manageDoctor(data), {});
+  const [state, submit, pending] = useActionState(async (_previous: AdminState, form: HTMLFormElement) => {
+    const result = await manageDoctor(new FormData(form));
+    if (!doctor && result.password) form.reset();
+    return result;
+  }, {});
   return (
-    <form action={submit}>
+    <form onSubmit={event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      startTransition(() => submit(form));
+    }}>
       <fieldset className="rx-admin-fields" disabled={pending}>
         <legend className="sr-only">{t(doctor ? "admin_edit" : "admin_create")}</legend>
         <input type="hidden" name="operation" value={doctor ? "edit" : "create"} />

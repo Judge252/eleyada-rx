@@ -31,6 +31,7 @@
   "admin_clinic_required": "Select an active clinic for this doctor.",
   "admin_duplicate": "This username is already in use. Open the existing doctor profile if you need to reset the password.",
   "admin_retry_onboarding": "The doctor has no clinical access yet. Retry with the same username.",
+  "admin_auth_config": "Doctor sign-in setup is unavailable. Ask the site operator to check the server’s Supabase Auth key.",
   "admin_failed": "The request could not be confirmed. Reload and check the current state before retrying.",
   "admin_change_password": "Change temporary password",
   "admin_current_password": "Temporary password",
