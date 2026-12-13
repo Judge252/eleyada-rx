@@ -75,6 +75,27 @@ test("admin, doctor, and pharmacy workflows on local Next.js and PostgreSQL", { 
     await create.getByLabel("English display name").fill("Synthetic Doctor");
     await create.getByLabel("Medical license number").fill("1204990");
     await create.getByLabel("Clinic").fill("Synthetic Clinic");
+    const sessionUrl = "**/api/auth/session";
+    const username = create.getByLabel("Username");
+    await username.focus();
+    for (const restore of [false, true]) {
+      const intercepted = Promise.withResolvers();
+      await one.route(sessionUrl, route => intercepted.resolve(route), { times: 1 });
+      await one.evaluate(restoring => {
+        if (restoring) {
+          window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+          window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+        } else {
+          window.dispatchEvent(new Event("focus"));
+        }
+      }, restore);
+      const route = await intercepted.promise;
+      assert.equal(await username.isVisible(), !restore);
+      if (!restore) await expect(username).toBeFocused();
+      await Promise.all([one.waitForResponse(sessionUrl), route.continue()]);
+      await expect(username).toBeVisible();
+      await expect(username).toHaveValue("admin-one");
+    }
     await create.getByRole("button",{name:"Add doctor"}).click();
     await expect(create.getByText(/username is already in use/)).toBeVisible();
     await expect(create.getByLabel("Clinic")).toHaveValue("Synthetic Clinic");
