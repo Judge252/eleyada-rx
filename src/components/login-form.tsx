@@ -6,13 +6,7 @@ import { signIn } from "@/lib/auth/actions";
 import { Notice, Shell } from "@/components/rx/shell";
 
 // Doctors and named administrators share the username sign-in.
-export function LoginForm({
-  accessDenied = false,
-  passwordChanged = false,
-}: {
-  accessDenied?: boolean;
-  passwordChanged?: boolean;
-}) {
+export function LoginForm({ accessDenied = false }: { accessDenied?: boolean }) {
   const { t } = useI18n();
   const [state, action, pending] = useActionState(signIn, { message: "" });
   const [missing, setMissing] = useState(false);
@@ -39,7 +33,6 @@ export function LoginForm({
     <Shell active="doctor" narrow>
       <h1 className="cx-title">{t("rx_login_title")}</h1>
       <p className="cx-lede">{t("rx_login_lede")}</p>
-      {passwordChanged && <Notice tone="ok">{t("admin_password_changed")}</Notice>}
       {message && <Notice tone="error">{t(message)}</Notice>}
       <form
         className="cx-panel"

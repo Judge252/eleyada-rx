@@ -110,17 +110,12 @@ test("admin, doctor, and pharmacy workflows on local Next.js and PostgreSQL", { 
     });
     assert.equal((await providerCall("rx_admin_doctors", "")).status, 401);
 
-    await login(doctor,"doctor-local",temporary);
-    await expect(doctor).toHaveURL(/\/change-password$/);
+    // Simple password from the doctor's name; it works as-is, with no forced change.
+    assert.match(temporary,/^[A-Z][a-z]+[0-9]{6}$/);
     const post = (page, data) => page.request.post(base+"/api/experience",{ headers:{Origin:base},data });
-    assert.equal((await post(doctor,{operation:"context"})).status(),403);
-    const newPassword = "Changed!" + randomBytes(10).toString("hex");
-    await doctor.getByLabel("Temporary password",{exact:true}).fill(temporary);
-    await doctor.getByLabel("New password",{exact:true}).fill(newPassword);
-    await doctor.getByLabel("Confirm new password").fill(newPassword);
-    await doctor.getByRole("button",{name:"Change temporary password"}).click();
-    await expect(doctor).toHaveURL(/\/login\?changed=1/);
-    await login(doctor,"doctor-local",newPassword);
+    await login(doctor,"doctor-local",temporary);
+    await expect(doctor).not.toHaveURL(/\/(login|change-password)/);
+    assert.equal((await post(doctor,{operation:"context"})).status(),200);
     await expect(doctor.locator(".cx-aside")).toContainText("1204990");
     await expect(doctor.locator(".cx-aside .cx-state-pill")).toHaveText("Active");
     // Even a legacy inactive subscription must not block an enrolled doctor.
@@ -203,8 +198,10 @@ test("admin, doctor, and pharmacy workflows on local Next.js and PostgreSQL", { 
     await one.getByRole("button",{name:"Reset password",exact:true}).click();
     await expect(one.locator(".rx-admin-row output")).toBeVisible();
     const reset = await one.locator(".rx-admin-row output").textContent();
+    assert.match(reset,/^[A-Z][a-z]+[0-9]{6}$/);
+    assert.notEqual(reset,temporary);
     await login(doctor,"doctor-local",reset);
-    await expect(doctor).toHaveURL(/\/change-password$/);
+    await expect(doctor).not.toHaveURL(/\/(login|change-password)/);
 
     const pharmacyPage = await newPage();
     const cookies = [];
@@ -217,13 +214,13 @@ test("admin, doctor, and pharmacy workflows on local Next.js and PostgreSQL", { 
     await expect(pharmacyPage).toHaveURL(base+"/portal");
 
     await two.goto(base+"/admin/activity");
-    for (const event of ["Doctor added","Temporary password changed","Doctor profile edited","Doctor deactivated",
-      "Doctor reactivated","Temporary password issued","Prescription issued","Partial fill recorded",
+    for (const event of ["Doctor added","Doctor profile edited","Doctor deactivated",
+      "Doctor reactivated","Password reset","Prescription issued","Partial fill recorded",
       "Sensitive prescription search","Prescription details viewed","Reference retrieved"])
       await expect(two.getByText(event,{exact:true}).first()).toBeVisible();
     const audit = (await q("select jsonb_agg(to_jsonb(e)) as events from rx_private.admin_events e")).rows[0].events;
     const encoded = JSON.stringify(audit);
-    for (const protectedValue of [temporary,newPassword,reset,"000012345"]) assert.ok(!encoded.includes(protectedValue));
+    for (const protectedValue of [temporary,reset,"000012345"]) assert.ok(!encoded.includes(protectedValue));
     assert.ok(audit.some(event=>event.actor_id===first.id && event.event==="doctor.onboarded"));
     assert.ok(audit.some(event=>event.actor_id===second.id && event.event==="prescription.details_viewed"));
     await assert.rejects(q("delete from rx_private.admin_events"),{code:"23514"});

@@ -7,8 +7,8 @@ import { loginEmail, normalizeUsername } from "@/lib/auth/username";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { normalizeIsraeliId } from "@/lib/experience/contracts";
 import { UUID } from "@/lib/drafts/validation";
-import { AuthConfigurationError, authClient, credentialUpdate, temporaryPassword } from "./credentials";
-import type { AdminState, PrescriptionSummary } from "./types";
+import { AuthConfigurationError, authClient, credentialUpdate, doctorPassword } from "./credentials";
+import type { AdminState, Directory, PrescriptionSummary } from "./types";
 
 const value = (input: FormData, key: string) => String(input.get(key) ?? "").trim();
 
@@ -30,7 +30,10 @@ export async function manageDoctor(input: FormData): Promise<AdminState> {
     if (action === "reset") {
       const target = await client.rpc("rx_admin_auth_target", { p_id: id, p_email: "" });
       if (target.error || !target.data) return { error: "admin_failed" };
-      const { password } = await resetPassword(id, admin.id);
+      const directory = await client.rpc("rx_admin_doctors");
+      const doctor = (directory.data as Directory | null)?.doctors.find(item => item.id === id);
+      if (!doctor) return { error: "admin_failed" };
+      const { password } = await resetPassword(id, admin.id, doctor.name_en ?? doctor.username);
       revalidatePath("/admin/doctors");
       return { password, handoverId: randomUUID() };
     }
@@ -57,13 +60,13 @@ export async function manageDoctor(input: FormData): Promise<AdminState> {
     if (target.error) return { error: "admin_failed" };
     const existing = target.data as { id: string; mapped: boolean; onboarding: boolean } | null;
     if (existing && (existing.mapped || !existing.onboarding)) return { error: "admin_duplicate" };
-    let password = temporaryPassword();
+    let password = doctorPassword(p_en);
     let userId = existing?.id;
     let version = randomUUID();
     if (!userId) {
       const result = await authClient(true).auth.admin.createUser({
         email, password, email_confirm: true,
-        app_metadata: { rx_onboarding: true, rx_password_pending: true, rx_password_version: version },
+        app_metadata: { rx_onboarding: true, rx_password_pending: false, rx_password_version: version },
       });
       if (result.error || !result.data.user) {
         if (result.error?.status === 401 || result.error?.status === 403) return { error: "admin_auth_config" };
@@ -71,7 +74,7 @@ export async function manageDoctor(input: FormData): Promise<AdminState> {
       }
       userId = result.data.user.id;
     } else {
-      ({ password, version } = await resetPassword(userId, admin.id, "resume"));
+      ({ password, version } = await resetPassword(userId, admin.id, p_en, "resume"));
     }
 
     const { error } = await client.rpc("rx_admin_save_doctor_with_clinic_name", {
@@ -88,11 +91,11 @@ export async function manageDoctor(input: FormData): Promise<AdminState> {
   }
 }
 
-async function resetPassword(id: string, actor: string, action: "reset" | "resume" = "reset") {
+async function resetPassword(id: string, actor: string, name: string, action: "reset" | "resume" = "reset") {
   const { admin } = authClient(true).auth;
   const { data, error } = await admin.getUserById(id);
   if (error || !data.user) throw new Error("Doctor unavailable");
-  const password = temporaryPassword();
+  const password = doctorPassword(name);
   const metadata = credentialUpdate(action, data.user.app_metadata.rx_password_version, actor);
   const updated = await admin.updateUserById(id, {
     password,

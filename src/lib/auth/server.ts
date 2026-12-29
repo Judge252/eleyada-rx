@@ -18,14 +18,11 @@ export const getAccount = cache(async (): Promise<Account | null> => {
       error,
     } = await client.auth.getUser();
     if (error || !user) return null;
-    const session = await client.rpc("has_active_session");
-    if (session.error || session.data !== true) return null;
-    const { data: member, error: memberError } = await client
-      .from("app_users")
-      .select("id, role, pharmacy_id, is_active")
-      .eq("id", user.id)
-      .maybeSingle();
-    if (memberError) return null;
+    const [session, { data: member, error: memberError }] = await Promise.all([
+      client.rpc("has_active_session"),
+      client.from("app_users").select("id, role, pharmacy_id, is_active").eq("id", user.id).maybeSingle(),
+    ]);
+    if (session.error || session.data !== true || memberError) return null;
     if (!member) {
       const admin = await client.rpc("rx_admin_identity");
       return !admin.error && admin.data
@@ -67,19 +64,8 @@ export const getAccount = cache(async (): Promise<Account | null> => {
 export async function requireRole(role: AppRole) {
   const account = await getAccount();
   if (!account) {
-    if (role === "doctor" && await passwordChangeRequired()) redirect("/change-password");
     redirect("/login?reason=access");
   }
   if (account.role !== role) redirect(roleHome(account.role));
   return account;
-}
-
-export async function passwordChangeRequired() {
-  const client = await createServerSupabaseClient();
-  try {
-    const result = await client.rpc("rx_password_change_required");
-    return result.data === true && !result.error;
-  } catch {
-    return false;
-  }
 }

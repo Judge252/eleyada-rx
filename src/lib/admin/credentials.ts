@@ -1,5 +1,5 @@
 import "server-only";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabasePublicConfig } from "@/lib/supabase/config";
 
@@ -17,16 +17,20 @@ export function authClient(privileged = false) {
   });
 }
 
-export function temporaryPassword() {
-  return "Rx!" + randomBytes(24).toString("base64url") + "9";
+// The password the administrator hands to the doctor: the doctor's first name and six random digits,
+// e.g. "Salem482913". The digits matter: the name alone is printed on every prescription.
+export function doctorPassword(name: string) {
+  const word = name.normalize("NFKD").replace(/[^A-Za-z\s]/g, "").split(/\s+/)
+    .find(part => part.length >= 2 && !/^(dr|doctor|prof)$/i.test(part)) ?? "Doctor";
+  return word[0].toUpperCase() + word.slice(1).toLowerCase() + randomInt(100000, 1000000);
 }
 
-export function credentialUpdate(action: "reset" | "resume" | "change", previous: unknown, actor?: string) {
+export function credentialUpdate(action: "reset" | "resume", previous: unknown, actor: string) {
   return {
     rx_password_action: action,
     rx_previous_password_version: previous ?? null,
     rx_password_version: randomUUID(),
-    rx_password_pending: action !== "change",
-    ...(actor && { rx_password_actor: actor }),
+    rx_password_pending: false,
+    rx_password_actor: actor,
   };
 }

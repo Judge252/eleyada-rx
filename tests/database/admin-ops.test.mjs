@@ -47,7 +47,7 @@ test("operator scripts atomically bootstrap both admins and guard a single licen
     const email = "test-onboarding@" + login_domain;
     const version = randomUUID();
     await q("insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data) values($1,$2,now(),$3)",
-      [orphan,email,{rx_onboarding:true,rx_password_pending:true,rx_password_version:version}]);
+      [orphan,email,{rx_onboarding:true,rx_password_pending:false,rx_password_version:version}]);
     await q("insert into auth.sessions(id,user_id) values($1,$2)",[session,first_id]);
     await q("insert into public.clinics(id,name) values($1,'Second Synthetic Clinic')",[secondClinic]);
     async function asAdmin(sql,args) {
@@ -85,6 +85,28 @@ test("operator scripts atomically bootstrap both admins and guard a single licen
     const assigned = await q("select c.name from public.clinics c join public.clinic_memberships m on m.clinic_id=c.id where m.user_id=$1",[orphan]);
     assert.equal(assigned.rows[0].name,"מרפאה חדשה");
     assert.equal((await q("select id from public.clinics where name='מרפאה חדשה'")).rowCount,1);
+
+    // Password reset as Supabase Auth performs it (hash, then metadata, one transaction): never leaves a forced change.
+    async function reset(pending, previous, next) {
+      await q("begin");
+      try {
+        await q("update auth.users set encrypted_password=$2 where id=$1",[orphan,"hash-"+next]);
+        await q("update auth.users set raw_app_meta_data=raw_app_meta_data||$2::jsonb where id=$1",[orphan,{
+          rx_password_action:"reset",rx_previous_password_version:previous,rx_password_version:next,
+          rx_password_pending:pending,rx_password_actor:first_id }]);
+        await q("commit");
+      } catch (error) {
+        await q("rollback");
+        throw error;
+      }
+    }
+    const next = randomUUID();
+    await assert.rejects(reset(true,version,randomUUID()),{code:"42501"});
+    await reset(false,version,next);
+    const stored = (await q("select raw_app_meta_data as m from auth.users where id=$1",[orphan])).rows[0].m;
+    assert.equal(stored.rx_password_pending,false);
+    assert.equal(stored.rx_password_version,next);
+    assert.equal(stored.rx_password_action,undefined);
   } finally {
     await db.stop();
   }
